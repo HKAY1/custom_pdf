@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <title>PDF Generator</title>
+    <script src="js/jspdf.umd.min.js"></script>
+    <script src="js/noto.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+        }
+    </style>
+</head>
+
+<body>
+    <script>
+        async function generatePDF(title, text, tableData) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'pt');
+            console.log("Available fonts:", doc.getFontList());
+            doc.setFont("NotoSans-Regular");
+            const pageHeight = doc.internal.pageSize.getHeight();
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const margin = 40;
+
+            // Title
+            doc.setFontSize(18);
+            doc.text(title, margin, margin + 10);
+
+            // Paragraph
+            doc.setFontSize(12);
+            const splitText = doc.splitTextToSize(text, pageWidth - margin * 2);
+            doc.text(splitText, margin, margin + 40);
+
+            // Table
+            const headers = Object.keys(tableData[0] || {});
+            const colCount = headers.length;
+            const usableWidth = pageWidth - margin * 2;
+            const colWidth = usableWidth / colCount;
+            let y = margin + 80;
+            const lineHeight = 20;
+
+            function drawHeader() {
+                doc.setFont(undefined);
+                headers.forEach((h, i) => {
+                    doc.text(h, margin + i * colWidth, y, { maxWidth: colWidth });
+                });
+                doc.setFont(undefined, 'normal');
+                y += lineHeight;
+            }
+
+            drawHeader();
+
+            tableData.forEach((row) => {
+                if (y + lineHeight > pageHeight - margin) {
+                    doc.addPage();
+                    y = margin;
+                    drawHeader();
+                }
+
+                headers.forEach((key, i) => {
+                    const text = String(row[key] ?? '');
+                    doc.text(text, margin + i * colWidth, y, { maxWidth: colWidth });
+                });
+                y += lineHeight;
+            });
+
+            const pdfData = doc.output('datauristring');
+            // Return only base64 part to Flutter
+            window.Callback.postMessage(pdfData.split(',')[1]);
+        }
+    </script>
+</body>
+
+</html>
