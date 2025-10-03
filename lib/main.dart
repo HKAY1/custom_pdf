@@ -7,9 +7,24 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:flutter/services.dart';
 
 void main() {
   runApp(const MyApp());
+}
+
+class NativePdfGenerator {
+  static const platform = MethodChannel('pdf_channel');
+
+  static Future<String?> generatePdf() async {
+    try {
+      final String? path = await platform.invokeMethod('generatePdf');
+      return path; // returns file path to the generated PDF
+    } on PlatformException catch (e) {
+      print("Failed to generate PDF: '${e.message}'.");
+      return null;
+    }
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -57,8 +72,7 @@ class _PdfHomePageState extends State<PdfHomePage> {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/document.pdf');
       await file.writeAsBytes(bytes);
-
-      await Share.shareXFiles([XFile(file.path)]);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
     } catch (e) {
       debugPrint('PDF Processing Error: $e');
       ScaffoldMessenger.of(
@@ -104,6 +118,31 @@ class _PdfHomePageState extends State<PdfHomePage> {
               ElevatedButton(
                 onPressed: _isLoading ? null : _generatePdf,
                 child: const Text('Generate PDF with 100 Table Rows'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final pdfPath = await NativePdfGenerator.generatePdf();
+                  if (pdfPath != null) {
+                    print("PDF generated at: $pdfPath");
+                    try {
+                      final bytes = await File(pdfPath).readAsBytes();
+                      final dir = await getTemporaryDirectory();
+                      final file = File('${dir.path}/native_file.pdf');
+                      await file.writeAsBytes(bytes);
+                      await SharePlus.instance.share(
+                        ShareParams(files: [XFile(file.path)]),
+                      );
+                    } catch (e) {
+                      debugPrint('PDF Processing Error: $e');
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('PDF Processing Failed: $e')),
+                      );
+                    } finally {
+                      if (mounted) setState(() => _isLoading = false);
+                    }
+                  }
+                },
+                child: Text("Generate Native PDF"),
               ),
             ],
           ),
